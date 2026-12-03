@@ -43,7 +43,11 @@ type PublicConfigResponse struct {
 	// BetaFlags is a map of server-advertised beta-feature kill switches. The
 	// FE checks these before honoring the corresponding ?enable_beta_* URL
 	// flag, so an operator can disable a preview instance-wide. Currently:
-	//   user_registration — the beta onboarding preview flow (boom-93f.1).
+	//   user_registration — the routed onboarding flow (boom-93f.1). Since
+	//     boom-93f.1.3 this is no longer preview-only: the FE also reads it to
+	//     decide the ANONYMOUS "/" landing (true -> onboarding, false -> the
+	//     pre-promotion /login). Both FE consumers read it through one hook
+	//     (useOnboardingAllowed) so the homepage and the preview cannot drift.
 	BetaFlags map[string]bool `json:"beta_flags"`
 
 	// GithubConnectEnabled advertises whether the per-user GitHub connect
@@ -52,6 +56,19 @@ type PublicConfigResponse struct {
 	// GitHubConnectCard renders nothing when this is false, so the whole
 	// surface stays inert until an operator provisions the secrets.
 	GithubConnectEnabled bool `json:"github_connect_enabled"`
+
+	// OIDCEnrollmentURL is the IdP self-enrollment entry point, or "" when the
+	// instance has none. The onboarding signup step needs it because the OIDC
+	// login start cannot create an identity — see Config.OIDCEnrollmentURL.
+	//
+	// Empty is the common case and the FE must treat it as "no self-signup":
+	// before this field existed, an OIDC instance showed a "Continue with
+	// Authentik" CTA to brand-new visitors that could only ever fail, because
+	// prod runs autoprovision off and the callback 403s an unknown identity.
+	// Reported only when OIDC is the active provider; a local-auth instance
+	// gets "" regardless of what is configured, since its signup path is
+	// POST /auth/register.
+	OIDCEnrollmentURL string `json:"oidc_enrollment_url"`
 
 	// BooksEnabled advertises whether the catalyst-books/audiobooks domains +
 	// the shared Amazon connect flow are live (BOOM_FEATURE_BOOKS). The FE hides
@@ -62,6 +79,10 @@ type PublicConfigResponse struct {
 // PublicConfig: GET /api/v1/config/public — unauthenticated, always JSON.
 // Reads only from Cfg; no DB access, so it stays fast and can't degrade.
 func (h *Handler) PublicConfig(c *echo.Context) (PublicConfigResponse, error) {
+	enrollmentURL := ""
+	if h.Cfg.OIDCEnabled() {
+		enrollmentURL = h.Cfg.OIDCEnrollmentURL
+	}
 	return PublicConfigResponse{
 		RegistrationEnabled: h.Cfg.EnableRegistration,
 		AuthProvider:        h.Cfg.AuthProvider,
@@ -70,6 +91,11 @@ func (h *Handler) PublicConfig(c *echo.Context) (PublicConfigResponse, error) {
 		BetaFlags: map[string]bool{
 			"user_registration": h.Cfg.BetaUserRegistration,
 		},
+		// Suppressed unless OIDC is the ACTIVE provider: this repo stages the
+		// whole BOOM_OIDC_* block before flipping BOOM_AUTH_PROVIDER, and a
+		// staged enrollment URL must not make a local-auth instance offer an
+		// IdP signup its running auth backend would not honor.
+		OIDCEnrollmentURL:    enrollmentURL,
 		GithubConnectEnabled: h.Cfg.GithubConnectEnabled(),
 		BooksEnabled:         h.Cfg.BooksEnabled(),
 	}, nil

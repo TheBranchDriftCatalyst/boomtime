@@ -65,7 +65,44 @@ type Config struct {
 	OIDCRedirectURL   string            // {origin}/auth/callback/oidc
 	OIDCGroupToRole   map[string]string // Authentik group name → boomtime role
 	OIDCAutoprovision bool              // mint a boomtime user on first login
-	OIDCAutolinkEmail bool              // DEPRECATED no-op (boom-93f.12): username-based autolink was removed as an account-takeover vector. Parsed for env compat only; nothing reads it. Use the authenticated link flow (HandleLink).
+	// OIDCProvisionGroups (BOOM_OIDC_PROVISION_GROUPS, comma-separated) is an
+	// allowlist of provider groups that may be AUTOPROVISIONED. It narrows
+	// OIDCAutoprovision, which is otherwise all-or-nothing: on, ANY identity the
+	// IdP lets through the application gets a boomtime row minted on first
+	// login.
+	//
+	// That bluntness is a real problem in this deployment. The Authentik
+	// application is bound to the `talos-apps` group, which is shared across a
+	// dozen other homelab apps, so "can reach boomtime" is a far wider
+	// population than "should have a boomtime account". With this set to
+	// `boomtime-users`, a self-enrolled user siloed into that one group is
+	// provisioned and nobody else is — the rest get the same 403 as before.
+	//
+	// EMPTY (the default) means no group requirement, i.e. byte-identical to
+	// the behaviour before this existed. Gates PROVISIONING ONLY: an identity
+	// with an existing link logs in regardless, because revoking access is
+	// Authentik's job (drop them from the application's bound group and they
+	// never reach the callback) and locking out an operator-created account on
+	// a group change would be a surprising place to enforce it.
+	OIDCProvisionGroups []string
+	// OIDCEnrollmentURL (BOOM_OIDC_ENROLLMENT_URL) is the IdP SELF-ENROLLMENT
+	// entry point, advertised to the FE so the onboarding signup step has
+	// somewhere to send a brand-new person (boom-93f.1.4).
+	//
+	// It is a separate URL from the login start on purpose. /auth/login/oidc
+	// begins an authorization flow, which authenticates an identity that already
+	// exists; it offers no way to create one. Authentik's enrollment flow is its
+	// own flow with its own URL, and this deployment deliberately does NOT wire
+	// that flow as the IdP's GLOBAL enrollment flow (doing so sprouts a "Sign
+	// up" link on the login page of every application sharing the IdP). So the
+	// only way to reach it is to link it directly, which means boomtime has to
+	// be told where it is.
+	//
+	// Empty (the default) means the FE shows no signup CTA and says to ask an
+	// administrator — the honest answer when no self-enrollment exists, and what
+	// every instance without this configured already did.
+	OIDCEnrollmentURL string
+	OIDCAutolinkEmail bool // DEPRECATED no-op (boom-93f.12): username-based autolink was removed as an account-takeover vector. Parsed for env compat only; nothing reads it. Use the authenticated link flow (HandleLink).
 
 	// GitHub stats (boom-2ip Phase 1): per-user GitHub OAuth-App connect +
 	// encrypted token storage. STRICTLY default-off and inert until BOTH the
@@ -142,11 +179,23 @@ type Config struct {
 	// /api/v1/config/public so the FE can show/hide pricing + upgrade UI.
 	FeatureBilling bool
 
-	// BetaUserRegistration is the server-side kill switch for the beta
-	// onboarding preview (the FE ?enable_beta_user_registration=true flow,
-	// boom-93f.1). Default true so the preview works in dev; set false in a
-	// shared/prod instance to disable the preview flow entirely regardless of
-	// the URL flag. The URL flag is client-driven; this gates it server-side.
+	// BetaUserRegistration is the server-side kill switch for the routed
+	// onboarding flow (boom-93f.1). Default true.
+	//
+	// boom-93f.1.3 WIDENED what this governs, so the name now undersells it.
+	// It started as a veto over the FE's ?enable_beta_user_registration=true
+	// preview (client-driven flag, gated server-side). Onboarding is now the
+	// PUBLIC HOMEPAGE, so this additionally decides where an anonymous visitor
+	// to "/" lands:
+	//
+	//   true  -> "/" renders the onboarding flow (welcome/tour/signup)
+	//   false -> "/" renders /login, exactly as it did before the promotion,
+	//            AND the logged-in preview stays vetoed
+	//
+	// That makes false a genuine revert rather than a cosmetic flag, which is
+	// the point: an operator can take a prod instance back to the old landing
+	// without an FE rebuild. Surfaced to the FE as
+	// /api/v1/config/public beta_flags.user_registration.
 	BetaUserRegistration bool
 
 	// FeatureUserModel is the master switch for the user-demarcation substrate
@@ -459,15 +508,17 @@ func Load() *Config {
 		// boom-93f: user-model / OIDC / billing advertisement flags. All
 		// default to today's behavior (local auth, no billing) and are
 		// surfaced read-only via GET /api/v1/config/public.
-		AuthProvider:      getEnv("BOOM_AUTH_PROVIDER", "local"),
-		OIDCIssuer:        getEnv("BOOM_OIDC_ISSUER", ""),
-		OIDCAuthorizeURL:  getEnv("BOOM_OIDC_AUTHORIZE_URL", ""),
-		OIDCClientID:      getEnv("BOOM_OIDC_CLIENT_ID", ""),
-		OIDCClientSecret:  getEnv("BOOM_OIDC_CLIENT_SECRET", ""),
-		OIDCRedirectURL:   getEnv("BOOM_OIDC_REDIRECT_URL", ""),
-		OIDCGroupToRole:   parseGroupToRole(getEnv("BOOM_AUTHENTIK_GROUP_TO_ROLE", "")),
-		OIDCAutoprovision: getEnvBool("BOOM_OIDC_AUTOPROVISION", false),
-		OIDCAutolinkEmail: getEnvBool("BOOM_OIDC_AUTOLINK_EMAIL", false),
+		AuthProvider:        getEnv("BOOM_AUTH_PROVIDER", "local"),
+		OIDCIssuer:          getEnv("BOOM_OIDC_ISSUER", ""),
+		OIDCAuthorizeURL:    getEnv("BOOM_OIDC_AUTHORIZE_URL", ""),
+		OIDCClientID:        getEnv("BOOM_OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:    getEnv("BOOM_OIDC_CLIENT_SECRET", ""),
+		OIDCRedirectURL:     getEnv("BOOM_OIDC_REDIRECT_URL", ""),
+		OIDCGroupToRole:     parseGroupToRole(getEnv("BOOM_AUTHENTIK_GROUP_TO_ROLE", "")),
+		OIDCAutoprovision:   getEnvBool("BOOM_OIDC_AUTOPROVISION", false),
+		OIDCProvisionGroups: parseCSVList(getEnv("BOOM_OIDC_PROVISION_GROUPS", "")),
+		OIDCEnrollmentURL:   strings.TrimSpace(getEnv("BOOM_OIDC_ENROLLMENT_URL", "")),
+		OIDCAutolinkEmail:   getEnvBool("BOOM_OIDC_AUTOLINK_EMAIL", false),
 		// boom-2ip Phase 1: per-user GitHub connect. Gate default OFF; the
 		// three OAuth values + the state signing key stay empty until an
 		// operator provisions them, and GithubConnectEnabled() stays false
@@ -690,6 +741,20 @@ func parseAdminUsers(csv string) map[string]struct{} {
 // a map. Malformed pairs (no colon, empty side) are skipped. First match wins
 // at resolve time (see auth.RoleFromGroups); an identity in no mapped group
 // falls back to RoleLight (fail-closed to the cheapest tier).
+// parseCSVList splits a comma-separated env value into trimmed, non-empty
+// entries. Returns nil (not an empty slice) for an empty/blank input so callers
+// can treat "unset" and "no entries" identically — which matters here because
+// nil is what disables the provisioning gate.
+func parseCSVList(csv string) []string {
+	var out []string
+	for _, item := range strings.Split(csv, ",") {
+		if v := strings.TrimSpace(item); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 func parseGroupToRole(csv string) map[string]string {
 	csv = strings.TrimSpace(csv)
 	if csv == "" {

@@ -151,7 +151,7 @@ func runCmd() *cobra.Command {
 			// active; under local it's a warn (linking just unavailable).
 			if cfg.OIDCIssuer != "" {
 				oidcResolver, oerr := auth.NewOIDCResolver(ctx, cfg.OIDCIssuer, cfg.OIDCAuthorizeURL, cfg.OIDCClientID, cfg.OIDCClientSecret,
-					cfg.OIDCRedirectURL, cfg.OIDCGroupToRole, cfg.OIDCAutoprovision)
+					cfg.OIDCRedirectURL, cfg.OIDCGroupToRole, cfg.OIDCAutoprovision, cfg.OIDCProvisionGroups)
 				if oerr != nil {
 					if cfg.OIDCEnabled() {
 						// Discovery failure used to be fatal here, which meant an

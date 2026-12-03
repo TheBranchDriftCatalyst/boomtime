@@ -21,6 +21,12 @@ export interface PublicConfig {
   // BOOM_FEATURE_BOOKS: catalyst-books/audiobooks + the shared Amazon connect
   // flow. The AmazonConnectCard renders nothing when false.
   books_enabled: boolean;
+  // boom-93f.1.4 — the IdP self-enrollment entry point, or "" when the instance
+  // has none (the common case). Needed because the OIDC *login* start cannot
+  // create an identity, so without this an OIDC instance showed brand-new
+  // visitors a "Continue with Authentik" CTA that could only fail. Treat ""
+  // strictly as "no self-signup" and say to ask an administrator.
+  oidc_enrollment_url: string;
 }
 
 // GET /api/v1/amazon — the shared Amazon device-connect status (catalyst-books

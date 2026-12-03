@@ -25,6 +25,7 @@ vi.mock("@shared/lib/usePublicConfig", () => ({
       beta_flags: {},
       github_connect_enabled: false,
       books_enabled: booksEnabled,
+      oidc_enrollment_url: "",
     },
   }),
 }));

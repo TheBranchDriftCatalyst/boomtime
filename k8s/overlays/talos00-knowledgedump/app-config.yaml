@@ -50,8 +50,33 @@ data:
   BOOM_OIDC_ISSUER: "https://auth.knowledgedump.space/application/o/boomtime/"
   BOOM_OIDC_CLIENT_ID: "boomtime"
   BOOM_OIDC_REDIRECT_URL: "https://boomtime.knowledgedump.space/auth/callback/oidc"
-  BOOM_AUTHENTIK_GROUP_TO_ROLE: "boomtime-admin:admin,boomtime-full:full,boomtime-light:light"
-  BOOM_OIDC_AUTOPROVISION: "false"
+  BOOM_AUTHENTIK_GROUP_TO_ROLE: "boomtime-admin:admin,boomtime-full:full,boomtime-light:light,boomtime-users:light"
+  # ── Siloed self-enrollment (boom-93f.1.4) ──────────────────────────────────
+  # These three values only make sense together; changing one alone either
+  # breaks signup or widens it unintentionally.
+  #
+  # Autoprovision is ON, which it could not safely be before: this Authentik
+  # application is bound to `talos-apps`, a group SHARED by ~13 homelab apps, so
+  # bare autoprovision would mint a boomtime account for that whole population
+  # on first visit. PROVISION_GROUPS narrows minting to `boomtime-users` — the
+  # one group bound to this application alone, which Authentik's
+  # boomtime-enrollment flow forces every self-enrolled user into via
+  # create_users_group. Anyone arriving with only talos-apps still gets the same
+  # 403 they got when autoprovision was off, so this is not a widening for
+  # existing users.
+  #
+  # ORDER-INDEPENDENT with the Authentik side: until the blueprint reconciles,
+  # `boomtime-users` has no members, so there is nobody for the gate to admit.
+  #
+  # ROLLBACK: set AUTOPROVISION back to "false". The gate and the enrollment URL
+  # then do nothing, and behavior is identical to before this block.
+  BOOM_OIDC_AUTOPROVISION: "true"
+  BOOM_OIDC_PROVISION_GROUPS: "boomtime-users"
+  # The IdP self-enrollment flow, surfaced to the FE by /api/v1/config/public so
+  # the onboarding signup step has a working CTA. This is NOT the login start:
+  # /auth/login/oidc only authenticates an identity that already exists. Unset
+  # this and the signup step honestly says to ask an administrator.
+  BOOM_OIDC_ENROLLMENT_URL: "https://auth.knowledgedump.space/if/flow/boomtime-enrollment/"
   # Keep autolink-by-email OFF (account-takeover footgun, boom-93f.12).
   BOOM_OIDC_AUTOLINK_EMAIL: "false"
 

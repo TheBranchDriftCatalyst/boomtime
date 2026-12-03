@@ -20,6 +20,7 @@ const FALLBACK: PublicConfig = {
   beta_flags: {},
   github_connect_enabled: false,
   books_enabled: false,
+  oidc_enrollment_url: "",
 };
 
 // Standalone books app: there is NO /api/v1/config/public endpoint (the whole app
@@ -34,6 +35,7 @@ const STANDALONE_CONFIG: PublicConfig = {
   beta_flags: {},
   github_connect_enabled: false,
   books_enabled: true,
+  oidc_enrollment_url: "",
 };
 
 export function usePublicConfig(): { config: PublicConfig; isLoading: boolean } {

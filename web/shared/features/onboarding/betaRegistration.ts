@@ -16,6 +16,15 @@ import { usePublicConfig } from "@shared/lib/usePublicConfig";
 // `?enable_beta_user_registration=false` exits the preview. The server can
 // also veto the preview instance-wide via /api/v1/config/public
 // beta_flags.user_registration=false (an ops kill switch).
+//
+// boom-93f.1.3 — the flow is no longer preview-only: an ANONYMOUS visitor now
+// lands on /onboarding from "/" as the default homepage (see RootRedirect).
+// That promotion did NOT delete anything here. The URL flag kept exactly one
+// remaining job — forcing an ALREADY-LOGGED-IN user into the flow so the UX
+// can be walked without logging out — and the server kill switch grew a second
+// one: it now also governs the anonymous homepage. Two consumers reading the
+// same server boolean is precisely how they drift, so the read lives in ONE
+// place (useOnboardingAllowed) and useBetaRegistration composes it.
 
 const STORAGE_KEY = "boomtime:beta:user_registration";
 export const BETA_PARAM = "enable_beta_user_registration";
@@ -75,17 +84,43 @@ export interface BetaRegistration {
  * server-allowed). Safe to call from multiple components — the param capture
  * is idempotent and all consumers share one store.
  */
+export interface OnboardingAllowed {
+  /**
+   * Whether the server permits the onboarding flow at all. Only false when the
+   * server EXPLICITLY disables it — unknown/loading/standalone defaults to
+   * allowed, because a missing config must never crash (or blank) the app on
+   * every path, and the flow working before config lands is the friendlier
+   * failure mode.
+   */
+  allowed: boolean;
+  /**
+   * True while GET /api/v1/config/public is still in flight. Callers that
+   * REDIRECT on `allowed` must wait this out rather than act on the optimistic
+   * default, or an instance with the kill switch off flashes the onboarding
+   * route for one paint before bouncing to /login.
+   */
+  isLoading: boolean;
+}
+
+/**
+ * The single read of the server-side onboarding kill switch
+ * (/api/v1/config/public beta_flags.user_registration). Consumed by BOTH the
+ * anonymous homepage decision (RootRedirect) and the logged-in preview gate
+ * (useBetaRegistration below), so there is exactly one place where "does the
+ * server allow this flow" is decided.
+ */
+export function useOnboardingAllowed(): OnboardingAllowed {
+  const { config, isLoading } = usePublicConfig();
+  return {
+    allowed: config?.beta_flags?.user_registration !== false,
+    isLoading,
+  };
+}
+
 export function useBetaRegistration(): BetaRegistration {
   const [params] = useSearchParams();
   const stored = useBetaStored();
-  const { config } = usePublicConfig();
-
-  // Server kill switch: only false when the server EXPLICITLY disables it.
-  // Unknown/loading defaults to allowed so the preview works before config
-  // lands.
-  // Null-safe: standalone/loading has no server config yet — "unknown defaults
-  // to allowed" (a missing config must never crash the app on every path).
-  const serverAllows = config?.beta_flags?.user_registration !== false;
+  const { allowed: serverAllows } = useOnboardingAllowed();
 
   useEffect(() => {
     const v = params.get(BETA_PARAM);

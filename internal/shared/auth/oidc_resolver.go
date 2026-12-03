@@ -39,7 +39,11 @@ type OIDCResolver struct {
 	oauth2        oauth2.Config
 	groupToRole   map[string]string
 	autoprovision bool
-	httpClient    *http.Client
+	// provisionGroups narrows autoprovision to identities carrying at least one
+	// of these provider groups. nil/empty = no group requirement. See
+	// config.Config.OIDCProvisionGroups and mayProvision below.
+	provisionGroups map[string]struct{}
+	httpClient      *http.Client
 }
 
 // oidcUserAgent replaces the default "Go-http-client" User-Agent on every
@@ -65,7 +69,7 @@ func (t *uaRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 // NewOIDCResolver runs OIDC discovery against issuer and builds the verifier +
 // oauth2 config. Returns an error if the issuer is unreachable (boot fails
 // loudly rather than silently falling back).
-func NewOIDCResolver(ctx context.Context, issuer, authorizeURLOverride, clientID, clientSecret, redirectURL string, groupToRole map[string]string, autoprovision bool) (*OIDCResolver, error) {
+func NewOIDCResolver(ctx context.Context, issuer, authorizeURLOverride, clientID, clientSecret, redirectURL string, groupToRole map[string]string, autoprovision bool, provisionGroups []string) (*OIDCResolver, error) {
 	// boom-93f.23: route ALL server-side OIDC HTTP (discovery here, JWKS refresh
 	// via the keyset built below, and token exchange in exchangeAndVerify)
 	// through a client with a non-"Go-http-client" User-Agent so a Cloudflare-
@@ -96,7 +100,10 @@ func NewOIDCResolver(ctx context.Context, issuer, authorizeURLOverride, clientID
 		},
 		groupToRole:   groupToRole,
 		autoprovision: autoprovision,
-		httpClient:    httpClient,
+		// Built once here rather than scanned per login: membership is checked
+		// against the token's groups on every first-login attempt.
+		provisionGroups: newStringSet(provisionGroups),
+		httpClient:      httpClient,
 	}, nil
 }
 
@@ -311,6 +318,46 @@ func (r *OIDCResolver) HandleLink(ctx context.Context, database *db.DB, code, cu
 }
 
 // resolveOrProvision implements the design §6.5 lookup/link/provision cascade.
+// newStringSet builds a lookup set, returning nil for an empty input so
+// mayProvision's "no allowlist configured" check is a simple len() == 0.
+func newStringSet(items []string) map[string]struct{} {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(items))
+	for _, it := range items {
+		out[it] = struct{}{}
+	}
+	return out
+}
+
+// mayProvision reports whether an identity carrying these provider groups is
+// allowed to have a boomtime account MINTED for it (boom-93f.1.4).
+//
+// With no allowlist configured this is unconditionally true — autoprovision
+// behaves exactly as it did before the gate existed. With one configured it
+// requires an intersection, which is the only thing that makes "siloed to this
+// app" achievable here: Authentik's application binding is a SHARED group
+// (talos-apps, bound to a dozen apps), so reaching the callback proves only
+// that the IdP let you at boomtime, not that boomtime should enroll you.
+//
+// Deliberately independent of groupToRole. Conflating them would mean every
+// group that grants a role also grants enrollment, so you could not express
+// "boomtime-admin names a tier" separately from "boomtime-users is who may
+// self-enroll" — and the role map already fails OPEN to RoleLight on no match,
+// which is the wrong default for an authorization decision.
+func (r *OIDCResolver) mayProvision(groups []string) bool {
+	if len(r.provisionGroups) == 0 {
+		return true
+	}
+	for _, g := range groups {
+		if _, ok := r.provisionGroups[g]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *OIDCResolver) resolveOrProvision(ctx context.Context, database *db.DB, claims oidcClaims, role string, claimsJSON []byte) (string, *apierr.Error) {
 	// Existing link → refresh role from current groups + touch claims.
 	if username, ok, err := database.GetUserByExternalIdentity(ctx, OIDCProviderName, claims.Sub); err != nil {
@@ -336,6 +383,15 @@ func (r *OIDCResolver) resolveOrProvision(ctx context.Context, database *db.DB, 
 		}
 		_ = database.TouchExternalIdentity(ctx, OIDCProviderName, claims.Sub, claims.Email, claimsJSON)
 		return username, nil
+	}
+
+	// No existing link: this login would MINT an account. Authorize that before
+	// touching any IdP-supplied string — a non-enrollable identity gets the
+	// same 403 whether or not its preferred_username happens to be valid.
+	if !r.mayProvision(claims.Groups) {
+		slog.Warn("oidc: refused to provision an identity outside the provisioning allowlist",
+			"sub", claims.Sub, "groups", claims.Groups)
+		return "", apierr.New(http.StatusForbidden, "no boomtime account for this identity; ask an admin to create one", nil)
 	}
 
 	preferred := claims.PreferredUsername

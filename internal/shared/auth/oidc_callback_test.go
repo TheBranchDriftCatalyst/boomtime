@@ -108,7 +108,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 		server, issuer := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-full"})
 		DeferCleanup(server.Close)
 
-		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true /*autoprovision*/)
+		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true /*autoprovision*/, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 
 		res, aerr := resolver.HandleCallback(ctx, database, "any-code", mockNonce)
@@ -141,7 +141,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 		server, issuer := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-light"})
 		DeferCleanup(server.Close)
 
-		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, false /*autoprovision OFF*/)
+		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, false /*autoprovision OFF*/, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 
 		res, aerr := resolver.HandleCallback(ctx, database, "any-code", mockNonce)
@@ -161,7 +161,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 
 		server, issuer := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-full"})
 		DeferCleanup(server.Close)
-		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true)
+		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 
 		// First login provisions.
@@ -190,7 +190,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 		// First login: groups → light. Row provisioned at role=light.
 		srv1, iss1 := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-light"})
 		DeferCleanup(srv1.Close)
-		r1, err := NewOIDCResolver(ctx, iss1, "", clientID, "secret", srv1.URL+"/cb", g2r, true)
+		r1, err := NewOIDCResolver(ctx, iss1, "", clientID, "secret", srv1.URL+"/cb", g2r, true, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 		res1, aerr := r1.HandleCallback(ctx, database, "code-1", mockNonce)
 		Expect(aerr).To(BeNil())
@@ -203,7 +203,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 		// must see derived(admin) != stored(light) and rewrite the row's role.
 		srv2, iss2 := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-admin"})
 		DeferCleanup(srv2.Close)
-		r2, err := NewOIDCResolver(ctx, iss2, "", clientID, "secret", srv2.URL+"/cb", g2r, true)
+		r2, err := NewOIDCResolver(ctx, iss2, "", clientID, "secret", srv2.URL+"/cb", g2r, true, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 		res2, aerr2 := r2.HandleCallback(ctx, database, "code-2", mockNonce)
 		Expect(aerr2).To(BeNil())
@@ -233,7 +233,7 @@ var _ = Describe("OIDCResolver.HandleCallback (mock Authentik)", func() {
 
 		server, issuer := mockAuthentik(key, clientID, sub, preferred, []string{"boomtime-full"})
 		DeferCleanup(server.Close)
-		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true)
+		resolver, err := NewOIDCResolver(ctx, issuer, "", clientID, "secret", server.URL+"/cb", g2r, true, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 
 		// id_token carries mockNonce, but we present a DIFFERENT expected nonce

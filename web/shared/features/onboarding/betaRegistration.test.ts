@@ -28,6 +28,7 @@ const ALLOW: PublicConfig = {
   beta_flags: { user_registration: true },
   github_connect_enabled: false,
     books_enabled: false,
+    oidc_enrollment_url: "",
 };
 
 function wrapper(initialEntries: string[] = ["/"]) {

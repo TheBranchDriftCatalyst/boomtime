@@ -1,28 +1,54 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { z } from "zod";
 import { Boxes, Download, Github, Layers, Wand2 } from "lucide-react";
 import { Button } from "@thebranchdriftcatalyst/catalyst-ui/ui/button";
+import { Spinner } from "@thebranchdriftcatalyst/catalyst-ui/ui/spinner";
 import { Card, CardContent } from "@thebranchdriftcatalyst/catalyst-ui/ui/card";
 import { Input } from "@thebranchdriftcatalyst/catalyst-ui/ui/input";
 import { Label } from "@thebranchdriftcatalyst/catalyst-ui/ui/label";
 import { useAuth } from "@shared/features/auth/useAuth";
 import { usePublicConfig } from "@shared/lib/usePublicConfig";
-import { useBetaRegistration } from "@shared/features/onboarding/betaRegistration";
+import {
+  useBetaRegistration,
+  useOnboardingAllowed,
+} from "@shared/features/onboarding/betaRegistration";
 import { OnboardingBackdrop } from "@boomtime/features/onboarding/OnboardingBackdrop";
 import { WhyStep } from "@boomtime/features/onboarding/OnboardingWhy";
+import { markWelcomed } from "@boomtime/features/onboarding/useFirstRunWelcome";
 import { ApiError } from "@shared/lib/api";
 
-// Routed beta onboarding flow (boom-93f.1.2): welcome -> what-is-boomtime demo
-// -> signup. Reached by the RootLayout gate when the beta preview flag is
-// active (?enable_beta_user_registration=true), including for an already-
-// logged-in user so the new UX can be walked without logging out.
+// Routed onboarding flow (boom-93f.1.2): welcome -> what-is-boomtime demo
+// -> signup.
+//
+// boom-93f.1.3 promoted this from a preview to the PUBLIC HOMEPAGE. It is now
+// reached two different ways, and the distinction matters because only one of
+// them is a "preview":
+//
+//   1. DEFAULT (anonymous): RootRedirect sends "/" here. No flag, no banner —
+//      this is simply what a visitor sees first.
+//   2. PREVIEW (logged in): the RootLayout gate forces a logged-in user here
+//      when ?enable_beta_user_registration=true, so the UX can be walked
+//      without logging out. Shows the banner + "Exit preview".
+//
 //
 // The signup step branches on the server auth provider: "oidc" shows the
-// "Continue with Authentik" CTA (wired to the OIDC login start, which lands in
-// a later phase); "local" shows the username/password form against today's
-// working POST /auth/register.
+// "Continue with Authentik" CTA; "local" shows the username/password form
+// against POST /auth/register.
+//
+// STALE-COMMENT CORRECTION: this used to say the OIDC login start "lands in a
+// later phase". It landed — internal/identity/oidc.go (boom-0oe.11) serves
+// GET /auth/login/oidc + /auth/callback/oidc, and prod runs
+// BOOM_AUTH_PROVIDER=oidc.
+//
+// CAVEAT worth knowing before trusting this step in prod: completing the OIDC
+// branch mints a boomtime user ONLY when BOOM_OIDC_AUTOPROVISION is on, and
+// prod sets it to "false" — the callback 403s an identity it has never seen
+// (see "rejects an unknown identity with 403 when autoprovision is off" in
+// internal/shared/auth/oidc_callback_test.go). So on prod today this CTA is a
+// dead end for a genuinely new person, and /config/public advertises no signal
+// the FE could branch on to say so. Tracked separately from boom-93f.1.3.
 
 // The feature bullets shown on the demo step. Kept in sync with the copy in
 // WelcomeModal (the localStorage first-run modal) so the two onboarding
@@ -67,13 +93,39 @@ type Step = "welcome" | "why" | "demo" | "signup";
 export function Onboarding() {
   const { active, exit } = useBetaRegistration();
   const { config } = usePublicConfig();
+  const { allowed, isLoading } = useOnboardingAllowed();
+  const { isLoggedIn, bootstrapping } = useAuth();
   const [step, setStep] = useState<Step>("welcome");
 
-  // Leaving the preview is a single path: clear the flag. That flips `active`
-  // false, this component re-renders to <Navigate to="/">, and RootRedirect
-  // sends a logged-in user (incl. one who just registered) to /app and an
-  // anonymous visitor to /login. No imperative navigate() races the gate.
-  if (!active) {
+  // Wait out both bootstraps before deciding. Acting early is not merely a
+  // cosmetic flash here: `isLoggedIn` starts false while auth bootstraps, so an
+  // un-gated render would show the full signup flow to a logged-in user for a
+  // paint before bouncing them to /app.
+  if (bootstrapping || isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  // Two legitimate ways to be here (see the header): the preview flag, or being
+  // the anonymous homepage on an instance that allows it.
+  //
+  // CAREFUL — this condition and RootRedirect's are two halves of one loop. "/"
+  // sends an allowed anonymous visitor HERE, so bouncing that same visitor back
+  // to "/" (which the pre-promotion `if (!active)` did, since they have no
+  // stored flag) ping-pongs forever. The `isHomepage` arm is what breaks it, and
+  // it must stay in agreement with RootRedirect's anonymous arm — both read the
+  // server switch through useOnboardingAllowed for exactly that reason.
+  const isHomepage = !isLoggedIn && allowed;
+  if (!active && !isHomepage) {
+    // Bounce through "/" rather than navigating anywhere specific: RootRedirect
+    // already owns the whole landing decision, so this needs no opinion about
+    // where a logged-in user (incl. one who just registered) or a visitor on a
+    // kill-switched instance should end up. It also keeps the "leaving the
+    // preview is just clearing the flag" property — exit() flips `active`,
+    // re-renders, and lands here. No imperative navigate() races the gate.
     return <Navigate to="/" replace />;
   }
 
@@ -82,19 +134,24 @@ export function Onboarding() {
       <OnboardingBackdrop />
       <div className="relative z-10 w-full max-w-lg space-y-3">
         {/* Preview banner — makes it unmistakable this is the beta flow, not
-            the real signup, especially since the viewer may be logged in. */}
-        <div className="flex items-center justify-between rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
-          <span className="font-medium text-primary">
-            Beta preview · new registration &amp; onboarding flow
-          </span>
-          <button
-            type="button"
-            onClick={exit}
-            className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          >
-            Exit preview
-          </button>
-        </div>
+            the real signup, especially since the viewer may be logged in.
+            PREVIEW ONLY: for the anonymous homepage this IS the real signup, so
+            labelling it a beta preview would be a lie, and "Exit preview" would
+            be a dead control (there is no stored flag to clear). */}
+        {active && (
+          <div className="flex items-center justify-between rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+            <span className="font-medium text-primary">
+              Beta preview · new registration &amp; onboarding flow
+            </span>
+            <button
+              type="button"
+              onClick={exit}
+              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Exit preview
+            </button>
+          </div>
+        )}
 
         <Card className="w-full">
           <CardContent className="pt-6">
@@ -116,9 +173,22 @@ export function Onboarding() {
             {step === "signup" && (
               <SignupStep
                 oidcEnabled={config.oidc_enabled}
+                oidcEnrollmentURL={config.oidc_enrollment_url}
                 registrationEnabled={config.registration_enabled}
                 onBack={() => setStep("demo")}
-                onDone={exit}
+                // Finishing suppresses AppShell's first-run WelcomeModal, which
+                // would otherwise re-tell this exact story on the /app landing
+                // immediately after the tour.
+                //
+                // exit() then covers BOTH entry paths without branching. In
+                // preview it clears the stored flag; on the homepage there is no
+                // flag and it is a no-op — but registering already flipped the
+                // auth store, so `isHomepage` is now false either way and the
+                // gate above forwards through "/" to /app on this re-render.
+                onDone={() => {
+                  markWelcomed();
+                  exit();
+                }}
               />
             )}
           </CardContent>
@@ -162,6 +232,19 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
       <Button className="w-full" onClick={onNext}>
         Take the tour
       </Button>
+      {/* Required by the homepage promotion, not decoration: "/" no longer
+          lands an anonymous visitor on /login, so without this a RETURNING
+          user has no visible route to sign in — only a tour toward creating a
+          second account. /login stays registered and directly reachable. */}
+      <p className="text-xs text-muted-foreground">
+        Already have an account?{" "}
+        <Link
+          to="/login"
+          className="font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
     </div>
   );
 }
@@ -200,11 +283,13 @@ function DemoStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
 
 function SignupStep({
   oidcEnabled,
+  oidcEnrollmentURL,
   registrationEnabled,
   onBack,
   onDone,
 }: {
   oidcEnabled: boolean;
+  oidcEnrollmentURL: string;
   registrationEnabled: boolean;
   onBack: () => void;
   onDone: () => void;
@@ -245,24 +330,66 @@ function SignupStep({
         </p>
       </div>
 
-      {/* OIDC path (lands in a later phase). When the server reports the
-          Authentik provider, this is the primary CTA; local register is
-          hidden because signup flows through Authentik. */}
+      {/* OIDC path. When the server reports the Authentik provider, signup goes
+          through the IdP and the local register form is hidden.
+          
+          boom-93f.1.4 — this used to send everyone to /auth/login/oidc and
+          promise they could "sign in (or sign up) through the identity
+          provider". That was wrong for the people this step exists for: the
+          login start only AUTHENTICATES an identity that already exists, and
+          prod runs autoprovision off, so a genuinely new visitor got a 403
+          after a round trip through Authentik. Self-enrollment is a SEPARATE
+          IdP flow with its own URL, which the server now advertises as
+          oidc_enrollment_url. No URL configured = no self-signup on this
+          instance, and saying so plainly beats a CTA that cannot work. */}
       {oidcEnabled ? (
-        <div className="space-y-3">
-          <Button
-            className="w-full"
-            onClick={() => {
-              window.location.href = "/auth/login/oidc?return_to=/app";
-            }}
-          >
-            <Github className="mr-2 h-4 w-4" />
-            Continue with Authentik
-          </Button>
-          <p className="text-center text-xs text-muted-foreground">
-            You'll sign in (or sign up) through the identity provider.
-          </p>
-        </div>
+        oidcEnrollmentURL ? (
+          <div className="space-y-3">
+            {/* A real <a>, not a button with an onClick location assignment:
+                this is a cross-origin navigation to the IdP, so middle-click,
+                cmd-click and keyboard activation should all behave like the
+                link it is — and the destination becomes assertable in a test
+                instead of hiding behind a side effect. */}
+            <Button asChild className="w-full">
+              <a href={oidcEnrollmentURL}>
+                <Github className="mr-2 h-4 w-4" />
+                Create an account with Authentik
+              </a>
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              You'll set a username and password with the identity provider,
+              then come back signed in.
+            </p>
+            {/* Returning users land here too — the signup step is one click
+                from the welcome screen, so give them the login start rather
+                than making them back out to /login. */}
+            <p className="text-center text-xs text-muted-foreground">
+              Already have an account?{" "}
+              <a
+                href="/auth/login/oidc?return_to=/app"
+                className="font-medium text-primary underline-offset-2 hover:underline"
+              >
+                Sign in with Authentik
+              </a>
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-center text-sm text-muted-foreground">
+              This server doesn't offer self-signup. Ask an administrator to
+              create an account for you.
+            </p>
+            <a
+              href="/auth/login/oidc?return_to=/app"
+              className="block text-center text-xs font-medium text-primary underline-offset-2 hover:underline"
+            >
+              Already have an account? Sign in with Authentik
+            </a>
+            <Button variant="secondary" className="w-full" onClick={onBack}>
+              Back
+            </Button>
+          </div>
+        )
       ) : registrationEnabled ? (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">

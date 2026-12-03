@@ -37,7 +37,7 @@ func retryOIDCDiscovery(ctx context.Context, cfg *config.Config, logger *slog.Lo
 		}
 
 		r, err := auth.NewOIDCResolver(ctx, cfg.OIDCIssuer, cfg.OIDCAuthorizeURL, cfg.OIDCClientID,
-			cfg.OIDCClientSecret, cfg.OIDCRedirectURL, cfg.OIDCGroupToRole, cfg.OIDCAutoprovision)
+			cfg.OIDCClientSecret, cfg.OIDCRedirectURL, cfg.OIDCGroupToRole, cfg.OIDCAutoprovision, cfg.OIDCProvisionGroups)
 		if err != nil {
 			// Debug, not Warn: the boot-time ERROR already said we are degraded,
 			// and a multi-hour outage should not emit a warning every 5 minutes.

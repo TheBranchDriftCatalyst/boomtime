@@ -114,7 +114,7 @@ var _ = Describe("OIDC callback with a LOST link intent", func() {
 
 		resolver, err := auth.NewOIDCResolver(ctx, issuer, "", clientID, "secret",
 			"http://127.0.0.1/auth/callback/oidc",
-			map[string]string{"boomtime-full": "full"}, true)
+			map[string]string{"boomtime-full": "full"}, true, nil /*no provisioning allowlist*/)
 		Expect(err).NotTo(HaveOccurred())
 		auth.SetOIDCResolver(resolver)
 		DeferCleanup(func() { auth.SetOIDCResolver(nil) })

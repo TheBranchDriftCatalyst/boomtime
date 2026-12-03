@@ -709,6 +709,7 @@ export const SAMPLE_PUBLIC_CONFIG: PublicConfig = {
   beta_flags: {},
   github_connect_enabled: true,
     books_enabled: false,
+    oidc_enrollment_url: "",
 };
 
 // ---------------------------------------------------------------------------

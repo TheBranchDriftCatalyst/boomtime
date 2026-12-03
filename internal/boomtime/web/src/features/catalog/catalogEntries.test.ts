@@ -28,6 +28,7 @@ function config(over: Partial<PublicConfig>): PublicConfig {
     beta_flags: {},
     github_connect_enabled: false,
     books_enabled: false,
+    oidc_enrollment_url: "",
     ...over,
   };
 }

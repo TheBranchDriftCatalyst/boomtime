@@ -22,6 +22,21 @@ function writeWelcomed() {
   }
 }
 
+/**
+ * Records the first-run welcome as already seen WITHOUT rendering the modal.
+ *
+ * boom-93f.1.3: the routed onboarding flow tells the same story as this modal
+ * (its FEATURES list is deliberately kept in sync — see Onboarding.tsx), and
+ * now that onboarding is the public homepage, a brand-new user walks the tour
+ * and *then* lands on /app, where AppShell would greet them with the identical
+ * copy a second time. Completing the flow is the strongest possible evidence
+ * the welcome has landed, so it sets the same flag the modal's own dismissal
+ * sets. Deliberately NOT a hook: the caller is an event handler, not a render.
+ */
+export function markWelcomed() {
+  writeWelcomed();
+}
+
 export interface FirstRunWelcome {
   open: boolean;
   dismiss: () => void;
