@@ -8,7 +8,10 @@
 #
 # Captured from live. Note this route intentionally does NOT carry the
 # analytics-boomtime middleware the prod route has: preview traffic should not
-# land in the Plausible dataset for boomtime.knowledgedump.space.
+# land in the production telemetry for boomtime.knowledgedump.space. (That was
+# the Plausible dataset when this route was captured; Plausible was retired on
+# 2026-12-04 and the middleware now injects only the HyperDX RUM loader, so the
+# reasoning is unchanged — dev traffic stays out of the RUM/session-replay data.)
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

@@ -23,7 +23,14 @@ spec:
       middlewares:
         - name: lan-only
           namespace: traefik
-        - name: analytics-boomtime # per-subdomain Plausible injection (data-domain=boomtime.knowledgedump.space)
+        # HyperDX RUM injection. NAME IS HISTORICAL: this used to inject the
+        # Plausible tag too, but Plausible was removed from the middleware on
+        # 2026-12-04 and the whole Plausible stack was retired from the cluster.
+        # The middleware now injects ONLY /hyperdx-rum/rum.js, and it is defined
+        # in talos-homelab at infrastructure/base/analytics/sites-middlewares.yaml.
+        # DO NOT remove this ref as "Plausible cleanup" — that silently kills RUM
+        # and session replay for boomtime.
+        - name: analytics-boomtime
           namespace: traefik
       services:
         - name: boomtime
@@ -68,7 +75,14 @@ spec:
     - kind: Rule
       match: Host(`boomtime.knowledgedump.space`) && !Path(`/metrics`)
       middlewares:
-        - name: analytics-boomtime # per-subdomain Plausible injection (data-domain=boomtime.knowledgedump.space)
+        # HyperDX RUM injection. NAME IS HISTORICAL: this used to inject the
+        # Plausible tag too, but Plausible was removed from the middleware on
+        # 2026-12-04 and the whole Plausible stack was retired from the cluster.
+        # The middleware now injects ONLY /hyperdx-rum/rum.js, and it is defined
+        # in talos-homelab at infrastructure/base/analytics/sites-middlewares.yaml.
+        # DO NOT remove this ref as "Plausible cleanup" — that silently kills RUM
+        # and session replay for boomtime.
+        - name: analytics-boomtime
           namespace: traefik
       services:
         - name: boomtime
