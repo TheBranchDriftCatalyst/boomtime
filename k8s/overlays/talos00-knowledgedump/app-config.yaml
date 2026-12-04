@@ -51,7 +51,7 @@ data:
   BOOM_OIDC_CLIENT_ID: "boomtime"
   BOOM_OIDC_REDIRECT_URL: "https://boomtime.knowledgedump.space/auth/callback/oidc"
   BOOM_AUTHENTIK_GROUP_TO_ROLE: "boomtime-admin:admin,boomtime-full:full,boomtime-light:light,boomtime-users:light"
-  # ── Siloed self-enrollment (boom-93f.1.4) ──────────────────────────────────
+  # ── Siloed self-enrollment (boom-93f.1.6) ──────────────────────────────────
   # These three values only make sense together; changing one alone either
   # breaks signup or widens it unintentionally.
   #

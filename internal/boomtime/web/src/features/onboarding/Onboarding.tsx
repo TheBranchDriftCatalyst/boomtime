@@ -22,7 +22,7 @@ import { ApiError } from "@shared/lib/api";
 // Routed onboarding flow (boom-93f.1.2): welcome -> what-is-boomtime demo
 // -> signup.
 //
-// boom-93f.1.3 promoted this from a preview to the PUBLIC HOMEPAGE. It is now
+// boom-93f.1.5 promoted this from a preview to the PUBLIC HOMEPAGE. It is now
 // reached two different ways, and the distinction matters because only one of
 // them is a "preview":
 //
@@ -42,13 +42,16 @@ import { ApiError } from "@shared/lib/api";
 // GET /auth/login/oidc + /auth/callback/oidc, and prod runs
 // BOOM_AUTH_PROVIDER=oidc.
 //
-// CAVEAT worth knowing before trusting this step in prod: completing the OIDC
-// branch mints a boomtime user ONLY when BOOM_OIDC_AUTOPROVISION is on, and
-// prod sets it to "false" — the callback 403s an identity it has never seen
-// (see "rejects an unknown identity with 403 when autoprovision is off" in
-// internal/shared/auth/oidc_callback_test.go). So on prod today this CTA is a
-// dead end for a genuinely new person, and /config/public advertises no signal
-// the FE could branch on to say so. Tracked separately from boom-93f.1.3.
+// Completing the OIDC branch mints a boomtime user only when
+// BOOM_OIDC_AUTOPROVISION is on; otherwise the callback 403s an identity it has
+// never seen (see "rejects an unknown identity with 403 when autoprovision is
+// off" in internal/shared/auth/oidc_callback_test.go). That used to make this
+// CTA a guaranteed dead end for a new person on prod, which boom-93f.1.6 fixed
+// from both ends: prod turned autoprovision on behind a provision-group gate,
+// and /config/public now advertises oidc_enrollment_url so this step can send a
+// new visitor to a flow that can actually create an identity. An instance that
+// configures NO enrollment URL still gets an honest refusal rather than a CTA
+// that cannot work — see the signup step below.
 
 // The feature bullets shown on the demo step. Kept in sync with the copy in
 // WelcomeModal (the localStorage first-run modal) so the two onboarding
@@ -333,7 +336,7 @@ function SignupStep({
       {/* OIDC path. When the server reports the Authentik provider, signup goes
           through the IdP and the local register form is hidden.
           
-          boom-93f.1.4 — this used to send everyone to /auth/login/oidc and
+          boom-93f.1.6 — this used to send everyone to /auth/login/oidc and
           promise they could "sign in (or sign up) through the identity
           provider". That was wrong for the people this step exists for: the
           login start only AUTHENTICATES an identity that already exists, and

@@ -25,7 +25,7 @@ function writeWelcomed() {
 /**
  * Records the first-run welcome as already seen WITHOUT rendering the modal.
  *
- * boom-93f.1.3: the routed onboarding flow tells the same story as this modal
+ * boom-93f.1.5: the routed onboarding flow tells the same story as this modal
  * (its FEATURES list is deliberately kept in sync — see Onboarding.tsx), and
  * now that onboarding is the public homepage, a brand-new user walks the tour
  * and *then* lands on /app, where AppShell would greet them with the identical

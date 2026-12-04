@@ -5,7 +5,7 @@
 // Rendered as a route element, so it sees the AuthProvider mounted by
 // RootLayout.
 //
-// boom-93f.1.3 — "/" used to be a two-way fork (logged in ? /app : /login).
+// boom-93f.1.5 — "/" used to be a two-way fork (logged in ? /app : /login).
 // The onboarding flow is now the public homepage, so the anonymous arm forks
 // again on the server kill switch:
 //

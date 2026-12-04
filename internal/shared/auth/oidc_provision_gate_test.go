@@ -1,4 +1,4 @@
-// Unit tests for the autoprovision group gate (boom-93f.1.4) — pure logic, no
+// Unit tests for the autoprovision group gate (boom-93f.1.6) — pure logic, no
 // issuer and no DB, mirroring oidc_role_test.go.
 //
 // The gate exists because autoprovision is otherwise all-or-nothing while the

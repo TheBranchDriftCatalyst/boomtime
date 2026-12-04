@@ -1,4 +1,4 @@
-// Onboarding.test.tsx — boom-93f.1.3: the flow is now reachable TWO ways, and
+// Onboarding.test.tsx — boom-93f.1.5: the flow is now reachable TWO ways, and
 // the component's entry gate has to tell them apart.
 //
 // The headline regression this guards is a redirect LOOP. Before the homepage

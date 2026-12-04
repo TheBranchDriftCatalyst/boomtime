@@ -1,4 +1,4 @@
-// RootRedirect.test.tsx — boom-93f.1.3: "/" is now a THREE-way landing
+// RootRedirect.test.tsx — boom-93f.1.5: "/" is now a THREE-way landing
 // decision, not two. Onboarding became the public homepage, so an anonymous
 // visitor goes to /onboarding instead of /login, unless the server kill switch
 // (config/public beta_flags.user_registration) vetoes it.

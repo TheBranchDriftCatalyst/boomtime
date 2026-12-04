@@ -17,7 +17,7 @@ import { usePublicConfig } from "@shared/lib/usePublicConfig";
 // also veto the preview instance-wide via /api/v1/config/public
 // beta_flags.user_registration=false (an ops kill switch).
 //
-// boom-93f.1.3 — the flow is no longer preview-only: an ANONYMOUS visitor now
+// boom-93f.1.5 — the flow is no longer preview-only: an ANONYMOUS visitor now
 // lands on /onboarding from "/" as the default homepage (see RootRedirect).
 // That promotion did NOT delete anything here. The URL flag kept exactly one
 // remaining job — forcing an ALREADY-LOGGED-IN user into the flow so the UX

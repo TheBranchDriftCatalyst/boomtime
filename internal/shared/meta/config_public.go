@@ -44,7 +44,7 @@ type PublicConfigResponse struct {
 	// FE checks these before honoring the corresponding ?enable_beta_* URL
 	// flag, so an operator can disable a preview instance-wide. Currently:
 	//   user_registration — the routed onboarding flow (boom-93f.1). Since
-	//     boom-93f.1.3 this is no longer preview-only: the FE also reads it to
+	//     boom-93f.1.5 this is no longer preview-only: the FE also reads it to
 	//     decide the ANONYMOUS "/" landing (true -> onboarding, false -> the
 	//     pre-promotion /login). Both FE consumers read it through one hook
 	//     (useOnboardingAllowed) so the homepage and the preview cannot drift.

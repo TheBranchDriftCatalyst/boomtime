@@ -332,7 +332,7 @@ func newStringSet(items []string) map[string]struct{} {
 }
 
 // mayProvision reports whether an identity carrying these provider groups is
-// allowed to have a boomtime account MINTED for it (boom-93f.1.4).
+// allowed to have a boomtime account MINTED for it (boom-93f.1.6).
 //
 // With no allowlist configured this is unconditionally true — autoprovision
 // behaves exactly as it did before the gate existed. With one configured it

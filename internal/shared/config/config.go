@@ -87,7 +87,7 @@ type Config struct {
 	OIDCProvisionGroups []string
 	// OIDCEnrollmentURL (BOOM_OIDC_ENROLLMENT_URL) is the IdP SELF-ENROLLMENT
 	// entry point, advertised to the FE so the onboarding signup step has
-	// somewhere to send a brand-new person (boom-93f.1.4).
+	// somewhere to send a brand-new person (boom-93f.1.6).
 	//
 	// It is a separate URL from the login start on purpose. /auth/login/oidc
 	// begins an authorization flow, which authenticates an identity that already
@@ -182,7 +182,7 @@ type Config struct {
 	// BetaUserRegistration is the server-side kill switch for the routed
 	// onboarding flow (boom-93f.1). Default true.
 	//
-	// boom-93f.1.3 WIDENED what this governs, so the name now undersells it.
+	// boom-93f.1.5 WIDENED what this governs, so the name now undersells it.
 	// It started as a veto over the FE's ?enable_beta_user_registration=true
 	// preview (client-driven flag, gated server-side). Onboarding is now the
 	// PUBLIC HOMEPAGE, so this additionally decides where an anonymous visitor
